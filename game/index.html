@@ -1,0 +1,906 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember Atlas — The Sunken Meridian</title>
+<style>
+  :root{
+    --ink:#0a101d; --panel:#101a2c; --panel2:#16233a; --line:#2a3d5f;
+    --paper:#f4e8cf; --muted:#a9b8d0; --gold:#ffc84d; --ember:#ff8a3d;
+    --teal:#37e0c8; --coral:#ff5d6c; --good:#7ee787;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:radial-gradient(1200px 700px at 30% -10%,#1c2f52 0%,var(--ink) 55%);color:var(--paper);
+    font-family:Georgia,'Times New Roman',serif;min-height:100vh}
+  #wrap{max-width:1280px;margin:0 auto;padding:10px 18px 12px}
+  header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+  h1{font-size:30px;letter-spacing:3px;margin:0;color:var(--gold);text-shadow:0 2px 14px rgba(255,138,61,.35)}
+  h1 .sub{color:var(--paper);font-size:17px;letter-spacing:1px;font-style:italic}
+  #objective{color:var(--muted);font-size:15px;font-style:italic}
+  #objective b{color:var(--teal)}
+  #layout{display:flex;gap:16px;align-items:flex-start}
+  #stage{flex:1 1 auto;min-width:0}
+  canvas#game{display:block;width:100%;height:auto;border:2px solid var(--line);border-radius:14px;
+    box-shadow:0 18px 50px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,200,77,.08);background:#0d1626;cursor:pointer}
+  #banner{min-height:30px;margin-top:8px;font-size:17px;color:var(--gold);text-align:center;letter-spacing:.4px}
+  #banner .dim{color:var(--muted);font-size:14px}
+  aside{flex:0 0 292px;display:flex;flex-direction:column;gap:10px}
+  .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+  .card h2{margin:0 0 6px;font-size:13px;letter-spacing:3px;color:var(--muted);font-weight:normal}
+  #hud{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+  .stat .label{font-size:11px;letter-spacing:2px;color:var(--muted)}
+  .stat .value{font-size:24px;line-height:1.12;color:var(--paper);font-variant-numeric:tabular-nums}
+  .stat .value.gold{color:var(--gold)} .stat .value.teal{color:var(--teal)}
+  #shards{font-size:24px;letter-spacing:6px;color:var(--teal)}
+  #shards .off{color:#33465f}
+  #gateState{font-size:15px;margin-top:2px}
+  #gateState.open{color:var(--good)} #gateState.sealed{color:var(--coral)}
+  canvas#minimap{display:block;width:100%;height:auto;border-radius:8px;background:#081020}
+  .legend{font-size:13px;color:var(--muted);line-height:1.5}
+  .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px;vertical-align:-1px}
+  .keys{font-size:13px;color:var(--muted);line-height:1.62}
+  kbd{background:#0a1424;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 6px;
+    font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--paper)}
+  #staminaWrap{height:9px;background:#0a1424;border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+  #stamina{height:100%;width:100%;background:linear-gradient(90deg,var(--ember),var(--gold));transition:width .08s linear}
+  button{background:#1d2f4f;color:var(--paper);border:1px solid var(--line);border-radius:9px;padding:6px 10px;
+    font-family:inherit;font-size:13.5px;cursor:pointer;flex:1 1 auto}
+  button:hover{background:#27406a;border-color:var(--gold)}
+  .btnrow{display:flex;gap:8px;flex-wrap:wrap}
+  @media (max-width:900px){#layout{flex-direction:column}aside{flex:1 1 auto;width:100%}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <h1>EMBER ATLAS <span class="sub">— the sunken meridian</span></h1>
+    <div id="objective">Chart the drowned labyrinth. Gather every <b>◆ tide-shard</b> to unseal the
+      <b style="color:var(--gold)">Meridian Gate</b>, then escape before the sentries chart <i>you</i>.</div>
+  </header>
+  <div id="layout">
+    <div id="stage">
+      <canvas id="game" width="880" height="660"></canvas>
+      <div id="banner"></div>
+    </div>
+    <aside>
+      <section class="card">
+        <h2>THE RUN</h2>
+        <div id="hud">
+          <div class="stat"><div class="label">TIME</div><div class="value gold" id="hudTime">0:00.0</div></div>
+          <div class="stat"><div class="label">STEPS</div><div class="value" id="hudSteps">0</div></div>
+          <div class="stat"><div class="label">SCORE</div><div class="value teal" id="hudScore">0</div></div>
+          <div class="stat"><div class="label">DEPTH</div><div class="value" id="hudDepth">1 / 5</div></div>
+        </div>
+        <div style="margin-top:8px">
+          <div class="label" style="font-size:11px;letter-spacing:2px;color:var(--muted)">TIDE-SHARDS</div>
+          <div id="shards"></div>
+          <div id="gateState" class="sealed">⬢ Meridian Gate: SEALED</div>
+        </div>
+        <div style="margin-top:10px">
+          <div class="label" style="font-size:11px;letter-spacing:2px;color:var(--muted)">DASH STAMINA (SHIFT)</div>
+          <div id="staminaWrap"><div id="stamina"></div></div>
+        </div>
+      </section>
+      <section class="card">
+        <h2>ATLAS — FILLS AS YOU WALK</h2>
+        <canvas id="minimap" width="520" height="400"></canvas>
+        <div class="legend" style="margin-top:8px">
+          <span class="dot" style="background:var(--gold)"></span>you &nbsp;
+          <span class="dot" style="background:var(--teal)"></span>tide-shard &nbsp;
+          <span class="dot" style="background:var(--coral)"></span>sentry<br>
+          <span class="dot" style="background:#ffe9a8"></span>Meridian Gate (exit) &nbsp;
+          <span class="dot" style="background:#3d5a86"></span>charted stone
+        </div>
+      </section>
+      <section class="card">
+        <h2>HOW TO PLAY</h2>
+        <div class="keys">
+          <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows — walk<br>
+          <b style="color:var(--paper)">Click any corridor</b> — your compass charts a path and walks it<br>
+          <kbd>Shift</kbd> dash &nbsp; <kbd>Space</kbd> sonar ping (−50 pts, reveals the map)<br>
+          <kbd>R</kbd> restart depth &nbsp; <kbd>P</kbd> pause &nbsp; <kbd>M</kbd> sound on/off<br>
+          A sentry's touch costs <b style="color:var(--coral)">+10s and 300 pts</b> and throws you back to the start.
+          Wrong turns are never free.
+        </div>
+        <div class="btnrow" style="margin-top:8px">
+          <button id="btnRestart">↻ Restart</button>
+          <button id="btnPing">◎ Ping</button>
+          <button id="btnSound">♪ Sound: on</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ================= Ember Atlas — The Sunken Meridian =================
+   An original cartographer's maze. Five depths of drowned glass and stone.
+   Collect every tide-shard to unseal the Meridian Gate, chart the atlas
+   as you walk, and do not let a sentry lay a hand on your compass.
+   Keyboard + mouse, fully offline, no assets: every wall, sound and
+   spark is drawn or synthesised here. */
+
+// ---------- deterministic rng (seeded per depth, shareable runs) ----------
+function makeRng(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash2(x, y){ let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+
+// ---------- depths: harder for a reason, not just bigger ----------
+const DEPTHS = [
+  { name:'The Shallows',      cols:11, rows:8,  shards:2, sentries:0, braid:0.16, par:55,  sentrySpeed:0    },
+  { name:'Glasswater Halls',  cols:14, rows:10, shards:3, sentries:1, braid:0.12, par:85,  sentrySpeed:2.05 },
+  { name:'The Listening Deep',cols:17, rows:12, shards:3, sentries:2, braid:0.10, par:120, sentrySpeed:2.35 },
+  { name:'Meridian Vaults',   cols:20, rows:14, shards:4, sentries:3, braid:0.08, par:165, sentrySpeed:2.6  },
+  { name:'The Drowned Meridian',cols:23,rows:16, shards:5, sentries:4, braid:0.06, par:230, sentrySpeed:2.85 },
+];
+const TILE = { WALL:1, FLOOR:0 };
+
+// ---------- maze generation: recursive backtracker + braiding ----------
+function generateMaze(cols, rows, rng, braid){
+  const W = cols * 2 + 1, H = rows * 2 + 1;
+  const grid = new Uint8Array(W * H).fill(TILE.WALL);
+  const seen = new Uint8Array(cols * rows);
+  const stack = [[0, 0]]; seen[0] = 1;
+  grid[1 * W + 1] = TILE.FLOOR;
+  const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+  while (stack.length){
+    const [cx, cy] = stack[stack.length - 1];
+    const options = dirs.filter(([dx,dy]) => {
+      const nx = cx + dx, ny = cy + dy;
+      return nx >= 0 && ny >= 0 && nx < cols && ny < rows && !seen[ny * cols + nx];
+    });
+    if (!options.length){ stack.pop(); continue; }
+    const [dx, dy] = options[(rng() * options.length) | 0];
+    const nx = cx + dx, ny = cy + dy;
+    grid[(cy * 2 + 1 + dy) * W + (cx * 2 + 1 + dx)] = TILE.FLOOR;   // knock the wall between
+    grid[(ny * 2 + 1) * W + (nx * 2 + 1)] = TILE.FLOOR;
+    seen[ny * cols + nx] = 1;
+    stack.push([nx, ny]);
+  }
+  // Braid: remove some dead-end walls so escapes and loops exist.
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++){
+    if (grid[y * W + x] !== TILE.WALL) continue;
+    const horiz = grid[y * W + x - 1] === TILE.FLOOR && grid[y * W + x + 1] === TILE.FLOOR;
+    const vert  = grid[(y - 1) * W + x] === TILE.FLOOR && grid[(y + 1) * W + x] === TILE.FLOOR;
+    if ((horiz || vert) && rng() < braid) grid[y * W + x] = TILE.FLOOR;
+  }
+  return { grid, W, H };
+}
+
+// ---------- breadth-first search: paths, distances, sentry brains ----------
+function bfsDistances(maze, sx, sy){
+  const { grid, W, H } = maze;
+  const dist = new Int32Array(W * H).fill(-1);
+  const queue = [sy * W + sx]; dist[sy * W + sx] = 0;
+  for (let head = 0; head < queue.length; head++){
+    const cur = queue[head], cx = cur % W, cy = (cur / W) | 0;
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const ni = ny * W + nx;
+      if (grid[ni] === TILE.WALL || dist[ni] !== -1) continue;
+      dist[ni] = dist[cur] + 1; queue.push(ni);
+    }
+  }
+  return dist;
+}
+function bfsPath(maze, sx, sy, tx, ty){
+  const { grid, W, H } = maze;
+  if (grid[ty * W + tx] === TILE.WALL) return null;
+  const prev = new Int32Array(W * H).fill(-2);
+  const queue = [sy * W + sx]; prev[sy * W + sx] = -1;
+  for (let head = 0; head < queue.length; head++){
+    const cur = queue[head];
+    if (cur === ty * W + tx) break;
+    const cx = cur % W, cy = (cur / W) | 0;
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const nx = cx + dx, ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const ni = ny * W + nx;
+      if (grid[ni] === TILE.WALL || prev[ni] !== -2) continue;
+      prev[ni] = cur; queue.push(ni);
+    }
+  }
+  const target = ty * W + tx;
+  if (prev[target] === -2) return null;
+  const path = [];
+  for (let cur = target; cur !== -1; cur = prev[cur]) path.push([cur % W, (cur / W) | 0]);
+  return path.reverse();
+}
+
+// ---------- game state ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const mini = document.getElementById('minimap');
+const mctx = mini.getContext('2d');
+const $ = id => document.getElementById(id);
+
+const S = {
+  depth: 0, maze: null, rng: null,
+  player: { x: 1.5, y: 1.5, angle: 0, moving: false },
+  gate: { x: 1, y: 1 }, shards: [], sentries: [],
+  explored: new Set(), thread: [], lastTile: '',
+  time: 0, steps: 0, score: 0, catches: 0,
+  stamina: 1, pingCooldown: 0, pingFx: null,
+  clickPath: [], paused: false, won: false, started: false,
+  gateSeen: false, flash: 0, bannerTimer: 0, sound: true,
+  totalScore: 0, seedBase: 20261212,
+};
+
+function farthestTile(maze, dist, taken){
+  let best = null, bestD = -1;
+  for (let y = 1; y < maze.H - 1; y += 2) for (let x = 1; x < maze.W - 1; x += 2){
+    const d = dist[y * maze.W + x];
+    if (d > bestD && !taken.has(x + ',' + y)){ bestD = d; best = { x, y, d }; }
+  }
+  return best;
+}
+
+function startDepth(depth, keepScore){
+  const cfg = DEPTHS[depth];
+  S.depth = depth;
+  S.rng = makeRng(S.seedBase + depth * 7919);
+  S.maze = generateMaze(cfg.cols, cfg.rows, S.rng, cfg.braid);
+  const dist = bfsDistances(S.maze, 1, 1);
+  const taken = new Set(['1,1']);
+  S.gate = farthestTile(S.maze, dist, taken); taken.add(S.gate.x + ',' + S.gate.y);
+  // Shards: far from the start AND far from each other, so the route matters.
+  S.shards = [];
+  for (let i = 0; i < cfg.shards; i++){
+    let best = null, bestScore = -1;
+    for (let y = 1; y < S.maze.H - 1; y += 2) for (let x = 1; x < S.maze.W - 1; x += 2){
+      if (taken.has(x + ',' + y)) continue;
+      const dStart = dist[y * S.maze.W + x];
+      let dNear = 999;
+      for (const s of S.shards) dNear = Math.min(dNear, Math.abs(s.x - x) + Math.abs(s.y - y));
+      dNear = Math.min(dNear, Math.abs(S.gate.x - x) + Math.abs(S.gate.y - y));
+      const score = dStart * 0.7 + dNear * 2.2 + S.rng() * 6;
+      if (score > bestScore){ bestScore = score; best = { x, y, got: false, phase: S.rng() * 6.28 }; }
+    }
+    S.shards.push(best); taken.add(best.x + ',' + best.y);
+  }
+  // Sentries spawn deep in the maze, never on top of the player.
+  S.sentries = [];
+  for (let i = 0; i < cfg.sentries; i++){
+    let spot = null;
+    for (let tries = 0; tries < 200 && !spot; tries++){
+      const x = 1 + 2 * ((S.rng() * cfg.cols) | 0), y = 1 + 2 * ((S.rng() * cfg.rows) | 0);
+      if (dist[y * S.maze.W + x] > 18 && !taken.has(x + ',' + y)) spot = { x, y };
+    }
+    if (spot) S.sentries.push({ x: spot.x + 0.5, y: spot.y + 0.5, path: [], repath: S.rng() * 0.5, hunt: false, phase: S.rng() * 6.28 });
+  }
+  S.player = { x: 1.5, y: 1.5, angle: 0, moving: false };
+  S.explored = new Set(); S.thread = []; S.lastTile = '';
+  S.time = 0; S.steps = 0; S.catches = 0;
+  if (!keepScore){ S.score = 0; S.totalScore = 0; }
+  S.stamina = 1; S.pingCooldown = 0; S.pingFx = null;
+  S.clickPath = []; S.paused = false; S.won = false; S.started = false;
+  S.gateSeen = false; S.flash = 0;
+  revealAround(1.5, 1.5, 2.6);
+  setBanner('Depth ' + (depth + 1) + ' — ' + cfg.name +
+    ' <span class="dim">· par ' + cfg.par + 's · ' + cfg.shards + ' tide-shards · ' +
+    (cfg.sentries ? cfg.sentries + ' sentr' + (cfg.sentries > 1 ? 'ies' : 'y') : 'no sentries — learn the water') + '</span>');
+  updateHud();
+}
+
+function setBanner(html){ $('banner').innerHTML = html; }
+function shardsGot(){ return S.shards.filter(s => s.got).length; }
+function gateOpen(){ return shardsGot() === S.shards.length; }
+
+// ---------- cartography: the atlas fills as you walk ----------
+function revealAround(px, py, radius){
+  const { W, H } = S.maze;
+  const r = Math.ceil(radius);
+  for (let y = Math.max(0, Math.floor(py) - r); y <= Math.min(H - 1, Math.floor(py) + r); y++)
+    for (let x = Math.max(0, Math.floor(px) - r); x <= Math.min(W - 1, Math.floor(px) + r); x++){
+      const dx = x + 0.5 - px, dy = y + 0.5 - py;
+      if (dx * dx + dy * dy <= radius * radius){
+        const key = y * W + x;
+        if (!S.explored.has(key)){
+          S.explored.add(key);
+          if (S.maze.grid[key] === TILE.FLOOR) S.score += 2;   // charting pays, slowly
+        }
+      }
+    }
+  if (Math.abs(S.gate.x + 0.5 - px) < 3 && Math.abs(S.gate.y + 0.5 - py) < 3) S.gateSeen = true;
+}
+
+// ---------- sound: tiny synth, no assets ----------
+let audioCtx = null;
+function ensureAudio(){
+  if (!audioCtx){ try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { /* silent */ } }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+function playTone(freq, dur, type, gain, slideTo){
+  if (!S.sound || !audioCtx) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+  osc.type = type || 'sine'; osc.frequency.setValueAtTime(freq, t);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(gain || 0.08, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g).connect(audioCtx.destination);
+  osc.start(t); osc.stop(t + dur + 0.02);
+}
+const sfx = {
+  step(){ playTone(180 + Math.random() * 40, 0.05, 'triangle', 0.015); },
+  shard(){ playTone(880, 0.16, 'sine', 0.09); setTimeout(() => playTone(1318, 0.22, 'sine', 0.08), 70); },
+  gate(){ [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 0.3, 'triangle', 0.09), i * 110)); },
+  ping(){ playTone(1560, 0.5, 'sine', 0.06, 780); },
+  caught(){ playTone(220, 0.4, 'sawtooth', 0.07, 70); },
+  bump(){ playTone(90, 0.07, 'square', 0.02); },
+  win(){ [392, 523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => playTone(f, 0.42, 'triangle', 0.1), i * 130)); },
+};
+
+// ---------- movement & collision ----------
+function isWall(tx, ty){
+  if (tx < 0 || ty < 0 || tx >= S.maze.W || ty >= S.maze.H) return true;
+  return S.maze.grid[ty * S.maze.W + tx] === TILE.WALL;
+}
+function collides(px, py, r){
+  const x0 = Math.floor(px - r), x1 = Math.floor(px + r);
+  const y0 = Math.floor(py - r), y1 = Math.floor(py + r);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++){
+    if (!isWall(x, y)) continue;
+    const nearX = Math.max(x, Math.min(px, x + 1));
+    const nearY = Math.max(y, Math.min(py, y + 1));
+    const dx = px - nearX, dy = py - nearY;
+    if (dx * dx + dy * dy < r * r) return true;
+  }
+  return false;
+}
+function moveEntity(e, vx, vy, dt, r){
+  const nx = e.x + vx * dt;
+  if (!collides(nx, e.y, r)) e.x = nx;
+  const ny = e.y + vy * dt;
+  if (!collides(e.x, ny, r)) e.y = ny;
+}
+
+// ---------- input: keyboard + mouse ----------
+const keys = new Set();
+window.addEventListener('keydown', ev => {
+  const k = ev.key.toLowerCase();
+  if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) ev.preventDefault();
+  ensureAudio();
+  if (k === 'r'){ startDepth(S.depth, true); return; }
+  if (k === 'p'){ S.paused = !S.paused; setBanner(S.paused ? 'Paused — the tide holds its breath. <span class="dim">(P to resume)</span>' : ''); return; }
+  if (k === 'm'){ toggleSound(); return; }
+  if (k === ' '){ sonarPing(); return; }
+  if (k === 'enter' && S.won){ nextDepth(); return; }
+  keys.add(k);
+  if (['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(k)) S.clickPath = [];
+});
+window.addEventListener('keyup', ev => keys.delete(ev.key.toLowerCase()));
+
+function canvasTile(ev){
+  const rect = canvas.getBoundingClientRect();
+  const px = (ev.clientX - rect.left) / rect.width * canvas.width;
+  const py = (ev.clientY - rect.top) / rect.height * canvas.height;
+  const cell = cellSize();
+  return { tx: Math.floor((px - originX()) / cell), ty: Math.floor((py - originY()) / cell) };
+}
+canvas.addEventListener('click', ev => {
+  ensureAudio();
+  if (S.won || S.paused) return;
+  const { tx, ty } = canvasTile(ev);
+  if (tx < 0 || ty < 0 || tx >= S.maze.W || ty >= S.maze.H) return;
+  // Clicking a wall charts to the nearest corridor instead of failing.
+  let target = { x: tx, y: ty };
+  if (isWall(tx, ty)){
+    let bestD = 1e9;
+    for (let y = Math.max(0, ty - 2); y <= Math.min(S.maze.H - 1, ty + 2); y++)
+      for (let x = Math.max(0, tx - 2); x <= Math.min(S.maze.W - 1, tx + 2); x++)
+        if (!isWall(x, y) && Math.abs(x - tx) + Math.abs(y - ty) < bestD){ bestD = Math.abs(x - tx) + Math.abs(y - ty); target = { x, y }; }
+  }
+  const path = bfsPath(S.maze, Math.floor(S.player.x), Math.floor(S.player.y), target.x, target.y);
+  if (path && path.length > 1){
+    S.clickPath = path.slice(1).map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }));
+    S.started = true;
+    playTone(660, 0.08, 'sine', 0.04);
+  } else sfx.bump();
+});
+
+function sonarPing(){
+  if (S.won || S.paused || S.pingCooldown > 0) return;
+  ensureAudio();
+  S.pingCooldown = 6;
+  S.score = Math.max(0, S.score - 50);
+  revealAround(S.player.x, S.player.y, 6.5);
+  S.pingFx = { x: S.player.x, y: S.player.y, r: 0.4, alpha: 0.8 };
+  sfx.ping();
+  setBanner('Sonar ping — the atlas drinks in the dark. <span class="dim">(−50 pts)</span>');
+}
+function toggleSound(){
+  S.sound = !S.sound;
+  $('btnSound').textContent = S.sound ? '♪ Sound: on' : '♪ Sound: off';
+}
+$('btnRestart').addEventListener('click', () => { ensureAudio(); startDepth(S.depth, true); });
+$('btnPing').addEventListener('click', sonarPing);
+$('btnSound').addEventListener('click', () => { ensureAudio(); toggleSound(); });
+
+// ---------- update ----------
+function updatePlayer(dt){
+  let vx = 0, vy = 0;
+  if (keys.has('a') || keys.has('arrowleft')) vx -= 1;
+  if (keys.has('d') || keys.has('arrowright')) vx += 1;
+  if (keys.has('w') || keys.has('arrowup')) vy -= 1;
+  if (keys.has('s') || keys.has('arrowdown')) vy += 1;
+  const dashing = (keys.has('shift')) && S.stamina > 0.02 && (vx || vy || S.clickPath.length);
+  if (dashing) S.stamina = Math.max(0, S.stamina - dt * 0.45);
+  else S.stamina = Math.min(1, S.stamina + dt * 0.22);
+  const speed = dashing ? 6.4 : 4.1;
+  if (vx || vy){
+    const len = Math.hypot(vx, vy); vx = vx / len * speed; vy = vy / len * speed;
+    S.started = true;
+  } else if (S.clickPath.length){
+    const wp = S.clickPath[0];
+    const dx = wp.x - S.player.x, dy = wp.y - S.player.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 0.08) S.clickPath.shift();
+    else { vx = dx / d * speed; vy = dy / d * speed; }
+  }
+  S.player.moving = !!(vx || vy);
+  if (S.player.moving){
+    S.player.angle = Math.atan2(vy, vx);
+    moveEntity(S.player, vx, vy, dt, 0.3);
+  }
+  const tileKey = Math.floor(S.player.x) + ',' + Math.floor(S.player.y);
+  if (tileKey !== S.lastTile){
+    if (S.lastTile) { S.steps++; if (S.steps % 2 === 0) sfx.step(); }
+    S.lastTile = tileKey;
+    S.thread.push({ x: S.player.x, y: S.player.y });
+    if (S.thread.length > 900) S.thread.shift();
+  }
+  revealAround(S.player.x, S.player.y, 2.6);
+  // pickups
+  for (const shard of S.shards){
+    if (!shard.got && Math.hypot(shard.x + 0.5 - S.player.x, shard.y + 0.5 - S.player.y) < 0.55){
+      shard.got = true; S.score += 250; sfx.shard();
+      if (gateOpen()){
+        S.gateSeen = true; sfx.gate();
+        setBanner('⬢ The Meridian Gate is <b>OPEN</b> — follow the gold light out!');
+      } else setBanner('◆ Tide-shard charted (' + shardsGot() + '/' + S.shards.length + ') <span class="dim">+250 pts</span>');
+      updateHud();
+    }
+  }
+  // gate
+  if (Math.floor(S.player.x) === S.gate.x && Math.floor(S.player.y) === S.gate.y){
+    if (gateOpen()) winDepth();
+    else if (!S.gateWarned){
+      S.gateWarned = true; sfx.bump();
+      setBanner('⬢ Sealed. The gate wants ' + (S.shards.length - shardsGot()) + ' more tide-shard(s).');
+      setTimeout(() => { S.gateWarned = false; }, 2500);
+    }
+  }
+}
+
+function updateSentries(dt){
+  const cfg = DEPTHS[S.depth];
+  for (const sen of S.sentries){
+    sen.repath -= dt;
+    const dPlayer = Math.hypot(S.player.x - sen.x, S.player.y - sen.y);
+    const hunting = dPlayer < 5.5;
+    if (hunting && !sen.hunt) playTone(196, 0.25, 'sawtooth', 0.035, 147);
+    sen.hunt = hunting;
+    if (sen.repath <= 0){
+      sen.repath = hunting ? 0.35 : 1.6;
+      let tx, ty;
+      if (hunting){ tx = Math.floor(S.player.x); ty = Math.floor(S.player.y); }
+      else {
+        tx = 1 + 2 * ((Math.random() * cfg.cols) | 0);
+        ty = 1 + 2 * ((Math.random() * cfg.rows) | 0);
+      }
+      const path = bfsPath(S.maze, Math.floor(sen.x), Math.floor(sen.y), tx, ty);
+      if (path) sen.path = path.slice(1).map(([x, y]) => ({ x: x + 0.5, y: y + 0.5 }));
+    }
+    if (sen.path.length){
+      const wp = sen.path[0];
+      const dx = wp.x - sen.x, dy = wp.y - sen.y, d = Math.hypot(dx, dy);
+      const speed = cfg.sentrySpeed * (sen.hunt ? 1.12 : 0.72);
+      if (d < 0.09) sen.path.shift();
+      else moveEntity(sen, dx / d * speed, dy / d * speed, dt, 0.3);
+    }
+    if (dPlayer < 0.52 && !S.won) caughtBySentry();
+  }
+}
+
+function caughtBySentry(){
+  S.catches++;
+  S.time += 10;
+  S.score = Math.max(0, S.score - 300);
+  S.flash = 1;
+  sfx.caught();
+  S.player.x = 1.5; S.player.y = 1.5;
+  S.clickPath = []; S.thread = []; S.lastTile = '';
+  for (const sen of S.sentries) sen.path = [];
+  setBanner('✦ A sentry charted <i>you</i>. <span class="dim">+10s, −300 pts — back to the shallows of this depth. Your atlas keeps what you learned.</span>');
+  updateHud();
+}
+
+function winDepth(){
+  if (S.won) return;
+  S.won = true;
+  const cfg = DEPTHS[S.depth];
+  const timeBonus = Math.max(0, Math.round((cfg.par * 1.6 - S.time) * 8));
+  const stepBonus = Math.max(0, 600 - S.steps * 2);
+  S.score += 500 + timeBonus + stepBonus;
+  S.totalScore += S.score;
+  sfx.win();
+  const last = S.depth === DEPTHS.length - 1;
+  setBanner('⬢ <b>Escaped ' + cfg.name + '!</b> ' + fmtTime(S.time) + ' · ' + S.steps + ' steps · +' +
+    (500 + timeBonus + stepBonus) + ' bonus — depth score ' + S.score +
+    (last ? ' · <b>The atlas is complete.</b> Press Enter to dive again.' : ' · Press <b>Enter</b> for Depth ' + (S.depth + 2) + '.'));
+  updateHud();
+}
+function nextDepth(){
+  if (S.depth >= DEPTHS.length - 1){ S.totalScore = 0; startDepth(0, false); }
+  else { const keep = S.totalScore; startDepth(S.depth + 1, true); S.score = 0; S.totalScore = keep; updateHud(); }
+}
+
+// ---------- rendering ----------
+function cellSize(){ return Math.min(canvas.width / S.maze.W, canvas.height / S.maze.H); }
+function originX(){ return (canvas.width - cellSize() * S.maze.W) / 2; }
+function originY(){ return (canvas.height - cellSize() * S.maze.H) / 2; }
+
+function drawMaze(now){
+  const { grid, W, H } = S.maze;
+  const cell = cellSize(), ox = originX(), oy = originY();
+  ctx.fillStyle = '#0d1626'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // sea-glass backdrop glow behind the chart
+  const grad = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 60, canvas.width/2, canvas.height/2, 620);
+  grad.addColorStop(0, 'rgba(55,224,200,0.10)'); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    const px = ox + x * cell, py = oy + y * cell;
+    const explored = S.explored.has(y * W + x);
+    if (grid[y * W + x] === TILE.WALL){
+      const v = hash2(x, y);
+      // Walls are dark drowned stone; corridors are pale glass-sand, so the
+      // maze reads at a glance even shrunk to a thumbnail.
+      ctx.fillStyle = explored ? 'rgb(' + (30+v*16) + ',' + (44+v*18) + ',' + (74+v*24) + ')'
+                               : 'rgb(' + (18+v*10) + ',' + (28+v*12) + ',' + (52+v*16) + ')';
+      roundRect(px + 0.5, py + 0.5, cell - 1, cell - 1, Math.min(5, cell * 0.22)); ctx.fill();
+      ctx.strokeStyle = explored ? 'rgba(140,180,235,0.35)' : 'rgba(110,150,210,0.20)';
+      ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = explored ? 'rgba(190,220,255,0.22)' : 'rgba(150,180,225,0.12)';
+      roundRect(px + 1.5, py + 1.5, cell - 3, Math.max(2, cell * 0.24), 3); ctx.fill();
+      if (v > 0.86){ // barnacle glints in the stone
+        ctx.fillStyle = 'rgba(55,224,200,0.5)';
+        ctx.beginPath(); ctx.arc(px + cell * (0.25 + v * 0.5), py + cell * 0.68, Math.max(1.2, cell * 0.06), 0, 6.29); ctx.fill();
+      }
+    } else {
+      const checker = (x + y) % 2 === 0;
+      const isGateTile = x === S.gate.x && y === S.gate.y;
+      ctx.fillStyle = isGateTile ? '#6b4d16'
+        : explored ? (checker ? '#7d8aa5' : '#71809c')
+        : (checker ? '#46587a' : '#3f5172');
+      ctx.fillRect(px, py, cell, cell);
+      if (explored && !isGateTile){
+        ctx.fillStyle = 'rgba(255,200,77,0.16)';
+        ctx.fillRect(px, py, cell, cell);
+      }
+    }
+  }
+  // golden thread: the route you actually walked
+  if (S.thread.length > 1){
+    ctx.strokeStyle = 'rgba(255,200,77,0.75)'; ctx.lineWidth = Math.max(2, cell * 0.13);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    S.thread.forEach((p, i) => {
+      const px = ox + p.x * cell, py = oy + p.y * cell;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.stroke();
+  }
+  // click-path preview: dotted chart line to the destination
+  if (S.clickPath.length){
+    ctx.strokeStyle = 'rgba(55,224,200,0.65)'; ctx.lineWidth = 2; ctx.setLineDash([2, 6]);
+    ctx.beginPath(); ctx.moveTo(ox + S.player.x * cell, oy + S.player.y * cell);
+    for (const wp of S.clickPath) ctx.lineTo(ox + wp.x * cell, oy + wp.y * cell);
+    ctx.stroke(); ctx.setLineDash([]);
+    const dest = S.clickPath[S.clickPath.length - 1];
+    ctx.strokeStyle = '#37e0c8'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(ox + dest.x * cell, oy + dest.y * cell, cell * 0.32, 0, 6.29); ctx.stroke();
+  }
+  drawGate(now, cell, ox, oy);
+  for (const shard of S.shards) if (!shard.got) drawShard(shard, now, cell, ox, oy);
+  for (const sen of S.sentries) drawSentry(sen, now, cell, ox, oy);
+  drawPlayer(now, cell, ox, oy);
+  // sonar ring
+  if (S.pingFx){
+    ctx.strokeStyle = 'rgba(55,224,200,' + S.pingFx.alpha + ')'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(ox + S.pingFx.x * cell, oy + S.pingFx.y * cell, S.pingFx.r * cell, 0, 6.29); ctx.stroke();
+  }
+  // lantern vignette: the dark is real, but the chart stays readable
+  const px = ox + S.player.x * cell, py = oy + S.player.y * cell;
+  const vg = ctx.createRadialGradient(px, py, cell * 3.2, px, py, cell * 13);
+  vg.addColorStop(0, 'rgba(4,8,18,0)'); vg.addColorStop(1, 'rgba(4,8,18,0.30)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (S.flash > 0){
+    ctx.fillStyle = 'rgba(255,60,80,' + (S.flash * 0.28) + ')';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  if (S.paused) overlayText('PAUSED', 'press P to resume');
+  if (S.won) overlayText('⬢ ESCAPED ⬢', 'press Enter for the next depth');
+}
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function overlayText(big, small){
+  ctx.fillStyle = 'rgba(6,10,20,0.55)'; ctx.fillRect(0, canvas.height/2 - 74, canvas.width, 148);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffc84d'; ctx.font = 'bold 52px Georgia, serif';
+  ctx.fillText(big, canvas.width/2, canvas.height/2 + 6);
+  ctx.fillStyle = '#f4e8cf'; ctx.font = 'italic 20px Georgia, serif';
+  ctx.fillText(small, canvas.width/2, canvas.height/2 + 44);
+}
+function drawGate(now, cell, ox, oy){
+  const gx = ox + (S.gate.x + 0.5) * cell, gy = oy + (S.gate.y + 0.5) * cell;
+  const open = gateOpen();
+  const pulse = 0.75 + 0.25 * Math.sin(now / 320);
+  const glow = ctx.createRadialGradient(gx, gy, 2, gx, gy, cell * (open ? 2.6 : 1.7));
+  glow.addColorStop(0, open ? 'rgba(255,220,120,' + (0.75 * pulse) + ')' : 'rgba(255,170,60,' + (0.4 * pulse) + ')');
+  glow.addColorStop(1, 'rgba(255,170,60,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(gx, gy, cell * 2.6, 0, 6.29); ctx.fill();
+  // the arch
+  ctx.strokeStyle = open ? '#ffe9a8' : '#c98f3d'; ctx.lineWidth = Math.max(3, cell * 0.16);
+  ctx.beginPath();
+  ctx.arc(gx, gy + cell * 0.32, cell * 0.42, Math.PI, 0);
+  ctx.moveTo(gx - cell * 0.42, gy + cell * 0.32); ctx.lineTo(gx - cell * 0.42, gy + cell * 0.48);
+  ctx.moveTo(gx + cell * 0.42, gy + cell * 0.32); ctx.lineTo(gx + cell * 0.42, gy + cell * 0.48);
+  ctx.stroke();
+  ctx.fillStyle = open ? '#fff6d8' : '#8a6428';
+  ctx.beginPath(); ctx.arc(gx, gy + cell * 0.05, cell * (open ? 0.2 : 0.13), 0, 6.29); ctx.fill();
+  if (!open){ // seal chains
+    ctx.strokeStyle = 'rgba(255,93,108,0.9)'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(gx - cell*0.4, gy - cell*0.25); ctx.lineTo(gx + cell*0.4, gy + cell*0.4);
+    ctx.moveTo(gx + cell*0.4, gy - cell*0.25); ctx.lineTo(gx - cell*0.4, gy + cell*0.4);
+    ctx.stroke();
+  }
+  ctx.textAlign = 'center';
+  ctx.font = 'bold ' + Math.max(11, cell * 0.42) + 'px Georgia, serif';
+  ctx.fillStyle = 'rgba(6,10,20,0.75)';
+  const label = open ? 'EXIT — GATE OPEN' : 'MERIDIAN GATE';
+  const w = ctx.measureText(label).width + 14;
+  const lx = Math.max(w/2 + 4, Math.min(canvas.width - w/2 - 4, gx));
+  const ly = gy - cell * 1.18 < 4 ? gy + cell * 0.72 : gy - cell * 1.18;
+  roundRect(lx - w/2, ly, w, Math.max(16, cell * 0.62), 6); ctx.fill();
+  ctx.fillStyle = open ? '#7ee787' : '#ffc84d';
+  ctx.fillText(label, lx, ly + Math.max(16, cell * 0.62) * 0.74);
+}
+function drawShard(shard, now, cell, ox, oy){
+  const bob = Math.sin(now / 380 + shard.phase) * cell * 0.08;
+  const x = ox + (shard.x + 0.5) * cell, y = oy + (shard.y + 0.5) * cell + bob;
+  const r = cell * 0.34;
+  const glow = ctx.createRadialGradient(x, y, 1, x, y, cell * 1.15);
+  glow.addColorStop(0, 'rgba(55,224,200,0.55)'); glow.addColorStop(1, 'rgba(55,224,200,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, cell * 1.15, 0, 6.29); ctx.fill();
+  ctx.fillStyle = '#37e0c8';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.62, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.62, y);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#d9fff7';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.62, y); ctx.lineTo(x, y);
+  ctx.closePath(); ctx.fill();
+}
+function drawSentry(sen, now, cell, ox, oy){
+  const x = ox + sen.x * cell, y = oy + sen.y * cell;
+  const r = cell * 0.36;
+  const glow = ctx.createRadialGradient(x, y, 1, x, y, cell * 1.6);
+  glow.addColorStop(0, sen.hunt ? 'rgba(255,60,80,0.7)' : 'rgba(255,93,108,0.45)');
+  glow.addColorStop(1, 'rgba(255,93,108,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, cell * 1.6, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = sen.hunt ? '#ff2038' : 'rgba(255,93,108,0.85)'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x, y, r * 1.28, 0, 6.29); ctx.stroke();
+  // hooded keeper of the deep
+  ctx.fillStyle = sen.hunt ? '#8a2438' : '#5e2a44';
+  ctx.beginPath(); ctx.arc(x, y, r, Math.PI * 0.95, Math.PI * 2.05); ctx.lineTo(x + r * 0.8, y + r * 1.05);
+  ctx.lineTo(x - r * 0.8, y + r * 1.05); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = sen.hunt ? '#ff5d6c' : '#a34a5e'; ctx.lineWidth = 2; ctx.stroke();
+  // the one listening eye, always turned toward you
+  const a = Math.atan2(S.player.y - sen.y, S.player.x - sen.x);
+  const ex = x + Math.cos(a) * r * 0.34, ey = y - r * 0.18 + Math.sin(a) * r * 0.2;
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey, r * 0.34, 0, 6.29); ctx.fill();
+  ctx.fillStyle = sen.hunt ? '#ff2038' : '#8a2432';
+  ctx.beginPath(); ctx.arc(ex + Math.cos(a) * r * 0.14, ey + Math.sin(a) * r * 0.14, r * 0.17, 0, 6.29); ctx.fill();
+  if (sen.hunt){
+    ctx.textAlign = 'center'; ctx.font = 'bold ' + Math.max(13, cell * 0.6) + 'px Georgia, serif';
+    ctx.fillStyle = '#ff5d6c'; ctx.fillText('!', x, y - r * 1.5);
+  }
+}
+function drawPlayer(now, cell, ox, oy){
+  const x = ox + S.player.x * cell, y = oy + S.player.y * cell;
+  const r = cell * 0.38;
+  const glow = ctx.createRadialGradient(x, y, 1, x, y, cell * 2.1);
+  glow.addColorStop(0, 'rgba(255,200,77,0.6)'); glow.addColorStop(1, 'rgba(255,200,77,0)');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, cell * 2.1, 0, 6.29); ctx.fill();
+  // brass compass body
+  ctx.fillStyle = '#8a6428'; ctx.beginPath(); ctx.arc(x, y + 2, r, 0, 6.29); ctx.fill();
+  const brass = ctx.createRadialGradient(x - r*0.3, y - r*0.35, r*0.15, x, y, r);
+  brass.addColorStop(0, '#ffe9a8'); brass.addColorStop(0.65, '#ffc84d'); brass.addColorStop(1, '#d98a2b');
+  ctx.fillStyle = brass; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = '#7a5216'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#fdf3d8'; ctx.beginPath(); ctx.arc(x, y, r * 0.72, 0, 6.29); ctx.fill();
+  // needle points where you walk; the red half is north
+  const a = S.player.angle;
+  ctx.fillStyle = '#d93636';
+  ctx.beginPath();
+  ctx.moveTo(x + Math.cos(a) * r * 0.66, y + Math.sin(a) * r * 0.66);
+  ctx.lineTo(x + Math.cos(a + 2.5) * r * 0.3, y + Math.sin(a + 2.5) * r * 0.3);
+  ctx.lineTo(x + Math.cos(a - 2.5) * r * 0.3, y + Math.sin(a - 2.5) * r * 0.3);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#27406a';
+  ctx.beginPath();
+  ctx.moveTo(x - Math.cos(a) * r * 0.66, y - Math.sin(a) * r * 0.66);
+  ctx.lineTo(x + Math.cos(a + 2.5) * r * 0.3, y + Math.sin(a + 2.5) * r * 0.3);
+  ctx.lineTo(x + Math.cos(a - 2.5) * r * 0.3, y + Math.sin(a - 2.5) * r * 0.3);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7a5216'; ctx.beginPath(); ctx.arc(x, y, r * 0.16, 0, 6.29); ctx.fill();
+  ctx.textAlign = 'center'; ctx.font = 'bold ' + Math.max(10, cell * 0.36) + 'px Georgia, serif';
+  ctx.fillStyle = 'rgba(6,10,20,0.7)';
+  const w = ctx.measureText('YOU').width + 12;
+  const lx = Math.max(w/2 + 3, Math.min(canvas.width - w/2 - 3, x));
+  const ly = Math.max(3, y - r - Math.max(18, cell * 0.66));
+  roundRect(lx - w/2, ly, w, Math.max(15, cell * 0.56), 5); ctx.fill();
+  ctx.fillStyle = '#ffc84d'; ctx.fillText('YOU', lx, ly + Math.max(15, cell * 0.56) * 0.76);
+}
+
+// ---------- minimap: only what you have charted ----------
+function drawMinimap(){
+  const { grid, W, H } = S.maze;
+  const cw = mini.width / W, ch = mini.height / H;
+  mctx.fillStyle = '#081020'; mctx.fillRect(0, 0, mini.width, mini.height);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++){
+    if (!S.explored.has(y * W + x)) continue;
+    mctx.fillStyle = grid[y * W + x] === TILE.WALL ? '#3d5a86' : '#c8a86a';
+    mctx.fillRect(x * cw, y * ch, Math.ceil(cw), Math.ceil(ch));
+  }
+  // thread on the atlas
+  if (S.thread.length > 1){
+    mctx.strokeStyle = 'rgba(255,138,61,0.9)'; mctx.lineWidth = 2.5; mctx.lineJoin = 'round';
+    mctx.beginPath();
+    S.thread.forEach((p, i) => { if (i === 0) mctx.moveTo(p.x * cw, p.y * ch); else mctx.lineTo(p.x * cw, p.y * ch); });
+    mctx.stroke();
+  }
+  for (const shard of S.shards){
+    if (shard.got || !S.explored.has(shard.y * W + shard.x)) continue;
+    mctx.fillStyle = '#37e0c8';
+    mctx.beginPath(); mctx.arc((shard.x + 0.5) * cw, (shard.y + 0.5) * ch, 6, 0, 6.29); mctx.fill();
+  }
+  if (S.gateSeen){
+    mctx.fillStyle = gateOpen() ? '#7ee787' : '#ffe9a8';
+    mctx.beginPath(); mctx.arc((S.gate.x + 0.5) * cw, (S.gate.y + 0.5) * ch, 8, 0, 6.29); mctx.fill();
+    mctx.strokeStyle = '#0a101d'; mctx.lineWidth = 2; mctx.stroke();
+  }
+  for (const sen of S.sentries){
+    if (!S.explored.has(Math.floor(sen.y) * W + Math.floor(sen.x))) continue;
+    mctx.fillStyle = '#ff5d6c';
+    mctx.beginPath(); mctx.arc(sen.x * cw, sen.y * ch, 6, 0, 6.29); mctx.fill();
+  }
+  mctx.fillStyle = '#ffc84d';
+  mctx.beginPath(); mctx.arc(S.player.x * cw, S.player.y * ch, 7.5, 0, 6.29); mctx.fill();
+  mctx.strokeStyle = '#0a101d'; mctx.lineWidth = 2.5; mctx.stroke();
+  const pct = Math.round(S.explored.size / (W * H) * 100);
+  mctx.font = 'bold 21px Georgia, serif';
+  const label = 'charted ' + pct + '%';
+  mctx.fillStyle = 'rgba(8,16,32,0.82)';
+  mctx.fillRect(4, mini.height - 34, mctx.measureText(label).width + 14, 29);
+  mctx.textAlign = 'left'; mctx.fillStyle = '#d7e3f5';
+  mctx.fillText(label, 11, mini.height - 12);
+}
+
+// ---------- HUD ----------
+function fmtTime(t){
+  const m = Math.floor(t / 60), s = t - m * 60;
+  return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
+}
+function updateHud(){
+  $('hudTime').textContent = fmtTime(S.time);
+  $('hudSteps').textContent = S.steps;
+  $('hudScore').textContent = S.totalScore && !S.won ? S.score + ' (Σ' + (S.totalScore + S.score) + ')' : S.score;
+  $('hudDepth').textContent = (S.depth + 1) + ' / ' + DEPTHS.length;
+  $('shards').innerHTML = S.shards.map(s => s.got ? '◆' : '<span class="off">◆</span>').join('');
+  const gs = $('gateState');
+  if (gateOpen()){ gs.textContent = '⬢ Meridian Gate: OPEN — escape!'; gs.className = 'open'; }
+  else { gs.textContent = '⬢ Meridian Gate: SEALED (' + shardsGot() + '/' + S.shards.length + ' shards)'; gs.className = 'sealed'; }
+  $('stamina').style.width = Math.round(S.stamina * 100) + '%';
+}
+
+// ---------- main loop ----------
+let lastTs = performance.now();
+function frame(ts){
+  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (!S.paused && !S.won){
+    if (S.started) S.time += dt;
+    S.pingCooldown = Math.max(0, S.pingCooldown - dt);
+    if (S.pingFx){
+      S.pingFx.r += dt * 6.5; S.pingFx.alpha -= dt * 0.55;
+      if (S.pingFx.alpha <= 0) S.pingFx = null;
+    }
+    S.flash = Math.max(0, S.flash - dt * 2.2);
+    updatePlayer(dt);
+    updateSentries(dt);
+    updateHud();
+  }
+  drawMaze(ts);
+  drawMinimap();
+  requestAnimationFrame(frame);
+}
+
+// ---------- demo scenes for screenshots (?scene=cover|deep|victory) ----------
+// Real game states, set up through the game's own systems: the player is
+// walked along real BFS routes, the atlas fills by the real reveal rule,
+// shards are collected by the real pickup rule. Nothing is faked on canvas.
+function walkRouteTo(tx, ty, collectAlongTheWay){
+  const path = bfsPath(S.maze, Math.floor(S.player.x), Math.floor(S.player.y), tx, ty);
+  if (!path) return;
+  for (const [x, y] of path){
+    S.player.x = x + 0.5; S.player.y = y + 0.5;
+    S.steps++; S.thread.push({ x: S.player.x, y: S.player.y });
+    revealAround(S.player.x, S.player.y, 2.6);
+    if (collectAlongTheWay) for (const shard of S.shards)
+      if (!shard.got && shard.x === x && shard.y === y){ shard.got = true; S.score += 250; }
+  }
+  S.lastTile = Math.floor(S.player.x) + ',' + Math.floor(S.player.y);
+}
+function setupScene(name){
+  if (name === 'cover'){
+    startDepth(1, false);                       // Glasswater Halls, one sentry
+    S.started = true;
+    walkRouteTo(S.shards[0].x, S.shards[0].y, true);
+    walkRouteTo(S.shards[1].x, S.shards[1].y, true);
+    // head toward the gate and stop mid-corridor, gate in view
+    const path = bfsPath(S.maze, Math.floor(S.player.x), Math.floor(S.player.y), S.gate.x, S.gate.y);
+    const stop = path[Math.max(0, path.length - 7)];
+    walkRouteTo(stop[0], stop[1], false);
+    revealAround(S.gate.x + 0.5, S.gate.y + 0.5, 2.2);
+    S.gateSeen = true; S.time = 47.3;
+    S.player.angle = -0.5;
+    setBanner('◆ Tide-shard charted (2/3) <span class="dim">— one shard still seals the Meridian Gate.</span>');
+  } else if (name === 'deep'){
+    startDepth(3, false);                       // Meridian Vaults, three sentries
+    S.started = true;
+    walkRouteTo(S.shards[0].x, S.shards[0].y, true);
+    walkRouteTo(S.shards[1].x, S.shards[1].y, true);
+    const toward = bfsPath(S.maze, Math.floor(S.player.x), Math.floor(S.player.y), S.gate.x, S.gate.y);
+    const stopAt = toward[Math.min(11, toward.length - 1)];
+    walkRouteTo(stopAt[0], stopAt[1], false);
+    S.pingFx = { x: S.player.x, y: S.player.y, r: 2.6, alpha: 0.85 };
+    revealAround(S.player.x, S.player.y, 6.5);
+    S.time = 96.8; S.player.angle = 0.8;
+    setBanner('◎ Sonar ping — the atlas drinks in the dark. <span class="dim">Sentries listen for exactly that.</span>');
+  } else if (name === 'victory'){
+    startDepth(0, false);
+    S.started = true;
+    for (const shard of S.shards) walkRouteTo(shard.x, shard.y, true);
+    walkRouteTo(S.gate.x, S.gate.y, true);
+    S.gateSeen = true; S.time = 38.6;
+    winDepth();
+  }
+  updateHud();
+}
+
+const scene = new URLSearchParams(location.search).get('scene');
+if (scene) setupScene(scene); else startDepth(0, false);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
